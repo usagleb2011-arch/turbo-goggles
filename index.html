@@ -1,0 +1,2402 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>BRAWL BATTLE ULTIMATE</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    overflow: hidden;
+    background: #0a0a15;
+    font-family: 'Arial Black', sans-serif;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+canvas {
+    display: block;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 40px rgba(0,0,0,0.9);
+}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+'use strict';
+
+const CONFIG = {
+    WIDTH: 1600,
+    HEIGHT: 900,
+    FRICTION: 0.82,
+    BOT_COUNT: 7,
+    GAME_TIME: 150,
+    JOYSTICK_RADIUS: 80,
+    JOYSTICK_DEAD_ZONE: 25,
+    AUTO_SHOOT_RANGE: 500,
+    SUPER_CHARGE_PER_HIT: 18,
+    SUPER_CHARGE_PER_DAMAGE: 8,
+    SUPER_BUTTON_RADIUS: 55
+};
+
+const BRAWLERS = [
+    {
+        name: 'ШЕЛЛИ',
+        color: '#ff4757',
+        skinColor: '#ffdbac',
+        hairColor: '#8b4513',
+        health: 100,
+        damage: 28,
+        speed: 4.2,
+        bulletSpeed: 11,
+        bulletCount: 5,
+        spread: 0.35,
+        reloadTime: 1.4,
+        description: 'Дробовик',
+        superDamage: 90,
+        superType: 'shotgun',
+        ammoType: 'shell',
+        role: 'fighter'
+    },
+    {
+        name: 'КОЛЬТ',
+        color: '#3742fa',
+        skinColor: '#f4c2a1',
+        hairColor: '#2c2c54',
+        health: 80,
+        damage: 16,
+        speed: 4.8,
+        bulletSpeed: 16,
+        bulletCount: 1,
+        spread: 0,
+        reloadTime: 1.1,
+        description: 'Револьвер',
+        superDamage: 110,
+        superType: 'rapid',
+        ammoType: 'bullet',
+        role: 'fighter'
+    },
+    {
+        name: 'БУЛЛ',
+        color: '#ff6348',
+        skinColor: '#e8b896',
+        hairColor: '#2f3542',
+        health: 160,
+        damage: 40,
+        speed: 3.6,
+        bulletSpeed: 10,
+        bulletCount: 6,
+        spread: 0.45,
+        reloadTime: 2.1,
+        description: 'Танк',
+        superDamage: 130,
+        superType: 'charge',
+        ammoType: 'shell',
+        role: 'tank'
+    },
+    {
+        name: 'БРОК',
+        color: '#a29bfe',
+        skinColor: '#ffdbac',
+        hairColor: '#d63031',
+        health: 75,
+        damage: 45,
+        speed: 4.2,
+        bulletSpeed: 12,
+        bulletCount: 1,
+        spread: 0,
+        reloadTime: 2.4,
+        description: 'Ракетница',
+        superDamage: 160,
+        superType: 'rocket',
+        ammoType: 'rocket',
+        role: 'sniper'
+    },
+    {
+        name: 'ДИНАМАЙК',
+        color: '#ffa502',
+        skinColor: '#ffdbac',
+        hairColor: '#ffffff',
+        health: 70,
+        damage: 55,
+        speed: 4.0,
+        bulletSpeed: 9,
+        bulletCount: 1,
+        spread: 0.1,
+        reloadTime: 2.2,
+        description: 'Метатель',
+        superDamage: 180,
+        superType: 'bomb',
+        ammoType: 'grenade',
+        role: 'thrower'
+    },
+    {
+        name: 'ТИК',
+        color: '#2ed573',
+        skinColor: '#747d8c',
+        hairColor: '#2f3542',
+        health: 65,
+        damage: 50,
+        speed: 3.8,
+        bulletSpeed: 8,
+        bulletCount: 1,
+        spread: 0.15,
+        reloadTime: 2.5,
+        description: 'Минёр',
+        superDamage: 200,
+        superType: 'mine',
+        ammoType: 'mine',
+        role: 'thrower'
+    }
+];
+
+const MAPS = [
+    {
+        name: 'ПУСТЫНЯ',
+        bgColor1: '#f4a460',
+        bgColor2: '#d2691e',
+        groundColor: '#e8c39e',
+        objects: ['cactus', 'skull', 'rock', 'barrel'],
+        accentColor: '#8b4513'
+    },
+    {
+        name: 'ЛЕС',
+        bgColor1: '#2d5016',
+        bgColor2: '#1a3d0a',
+        groundColor: '#4a7c2e',
+        objects: ['tree', 'bush', 'stump', 'flower'],
+        accentColor: '#5c3317'
+    },
+    {
+        name: 'АРЕНА',
+        bgColor1: '#4a4a6a',
+        bgColor2: '#2a2a4a',
+        groundColor: '#6a6a8a',
+        objects: ['pillar', 'wall', 'torch', 'arch'],
+        accentColor: '#8b7355'
+    },
+    {
+        name: 'СНЕГ',
+        bgColor1: '#b0c4de',
+        bgColor2: '#708090',
+        groundColor: '#f0f8ff',
+        objects: ['pine', 'snowman', 'gift', 'snowdrift'],
+        accentColor: '#4682b4'
+    }
+];
+
+const MODES = [
+    { name: 'ЗАХВАТ КРИСТАЛЛОВ', color: '#00d2ff', icon: '💎' },
+    { name: 'СТОЛКНОВЕНИЕ', color: '#ff4757', icon: '💀' },
+    { name: 'НАГРАДА', color: '#ffa502', icon: '⭐' }
+];
+
+const state = {
+    phase: 'menu',
+    selectedBrawler: 0,
+    selectedMode: 0,
+    selectedMap: 0,
+    player: null,
+    bots: [],
+    bullets: [],
+    obstacles: [],
+    mapObjects: [],
+    gems: [],
+    particles: [],
+    effects: [],
+    mines: [],
+    keys: {},
+    mouse: { x: 0, y: 0, down: false },
+    gameTime: 0,
+    winner: null,
+    moveJoystick: { active: false, x: 0, y: 0, originX: 0, originY: 0, touchId: null },
+    aimJoystick: { active: false, x: 0, y: 0, originX: 0, originY: 0, touchId: null },
+    superButton: { x: 0, y: 0, pressed: false },
+    dpr: 1,
+    camera: { x: 0, y: 0, shake: 0 }
+};
+
+class Entity {
+    constructor(x, y, radius) {
+        this.x = x;
+        this.y = y;
+        this.radius = radius;
+        this.vx = 0;
+        this.vy = 0;
+    }
+    update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vx *= CONFIG.FRICTION;
+        this.vy *= CONFIG.FRICTION;
+    }
+}
+
+class Player extends Entity {
+    constructor(x, y, brawlerData, isBot = false) {
+        super(x, y, 32);
+        this.brawler = brawlerData;
+        this.health = brawlerData.health;
+        this.maxHealth = brawlerData.health;
+        this.isBot = isBot;
+        this.angle = 0;
+        this.reloadTimer = 0;
+        this.gems = 0;
+        this.kills = 0;
+        this.targetAngle = 0;
+        this.shootCooldown = 0;
+        this.aiTimer = 0;
+        this.aiTarget = null;
+        this.animFrame = 0;
+        this.superCharge = 0;
+        this.superReady = false;
+        this.walkCycle = 0;
+        this.shootAnim = 0;
+        this.breathCycle = 0;
+        this.facing = 1;
+        this.damageFlash = 0;
+    }
+
+    update() {
+        super.update();
+        this.animFrame += 0.1;
+        this.breathCycle += 0.05;
+
+        if (this.reloadTimer > 0) this.reloadTimer -= 1/60;
+        if (this.shootCooldown > 0) this.shootCooldown -= 1/60;
+        if (this.shootAnim > 0) this.shootAnim -= 0.12;
+        if (this.damageFlash > 0) this.damageFlash -= 0.1;
+
+        if (Math.abs(this.vx) > 0.5 || Math.abs(this.vy) > 0.5) {
+            this.walkCycle += 0.25;
+        } else {
+            this.walkCycle *= 0.85;
+        }
+
+        if (this.isBot) this.updateAI();
+
+        state.obstacles.forEach(obs => {
+            const dx = this.x - obs.x;
+            const dy = this.y - obs.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            if (dist < this.radius + obs.radius) {
+                const angle = Math.atan2(dy, dx);
+                this.x = obs.x + Math.cos(angle) * (this.radius + obs.radius);
+                this.y = obs.y + Math.sin(angle) * (this.radius + obs.radius);
+            }
+        });
+
+        state.mapObjects.forEach(obj => {
+            if (!obj.solid) return;
+            const dx = this.x - obj.x;
+            const dy = this.y - obj.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            if (dist < this.radius + obj.radius) {
+                const angle = Math.atan2(dy, dx);
+                this.x = obj.x + Math.cos(angle) * (this.radius + obj.radius);
+                this.y = obj.y + Math.sin(angle) * (this.radius + obj.radius);
+            }
+        });
+
+        this.x = Math.max(this.radius, Math.min(CONFIG.WIDTH - this.radius, this.x));
+        this.y = Math.max(this.radius, Math.min(CONFIG.HEIGHT - this.radius, this.y));
+
+        if (!this.isBot && this.health > 0) this.autoShoot();
+    }
+
+    autoShoot() {
+        let closest = null;
+        let minDist = CONFIG.AUTO_SHOOT_RANGE;
+
+        state.bots.filter(b => b !== this && b.health > 0).forEach(target => {
+            const dist = Math.hypot(target.x - this.x, target.y - this.y);
+            if (dist < minDist) {
+                minDist = dist;
+                closest = target;
+            }
+        });
+
+        if (closest) {
+            const dx = closest.x - this.x;
+            const dy = closest.y - this.y;
+            this.targetAngle = Math.atan2(dy, dx);
+            this.angle = lerp(this.angle, this.targetAngle, 0.18);
+            this.facing = dx > 0 ? 1 : -1;
+
+            if (this.shootCooldown <= 0 && this.reloadTimer <= 0) {
+                this.shoot();
+            }
+        }
+    }
+
+    updateAI() {
+        this.aiTimer -= 1/60;
+
+        if (this.aiTimer <= 0 || !this.aiTarget || this.aiTarget.health <= 0) {
+            this.aiTarget = this.findTarget();
+            this.aiTimer = 1.5 + Math.random();
+        }
+
+        if (this.aiTarget) {
+            const dx = this.aiTarget.x - this.x;
+            const dy = this.aiTarget.y - this.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+
+            const idealRange = this.brawler.role === 'thrower' ? 300 :
+                              this.brawler.role === 'sniper' ? 350 :
+                              this.brawler.role === 'tank' ? 150 : 250;
+
+            if (dist > idealRange + 50) {
+                this.vx += (dx / dist) * this.brawler.speed * 0.35;
+                this.vy += (dy / dist) * this.brawler.speed * 0.35;
+            } else if (dist < idealRange - 50) {
+                this.vx -= (dx / dist) * this.brawler.speed * 0.25;
+                this.vy -= (dy / dist) * this.brawler.speed * 0.25;
+            }
+
+            this.targetAngle = Math.atan2(dy, dx);
+            this.facing = dx > 0 ? 1 : -1;
+
+            if (dist < CONFIG.AUTO_SHOOT_RANGE && this.shootCooldown <= 0 && this.reloadTimer <= 0) {
+                this.shoot();
+            }
+
+            if (this.superReady && dist < 300 && Math.random() < 0.02) {
+                this.useSuper();
+            }
+        }
+
+        this.angle = lerp(this.angle, this.targetAngle, 0.12);
+    }
+
+    findTarget() {
+        let closest = null;
+        let minDist = Infinity;
+        const targets = [state.player, ...state.bots.filter(b => b !== this)].filter(t => t && t.health > 0);
+        targets.forEach(target => {
+            const dist = Math.hypot(target.x - this.x, target.y - this.y);
+            if (dist < minDist) { minDist = dist; closest = target; }
+        });
+        return closest;
+    }
+
+    shoot() {
+        if (this.shootCooldown > 0 || this.reloadTimer > 0) return;
+
+        for (let i = 0; i < this.brawler.bulletCount; i++) {
+            const spread = (Math.random() - 0.5) * this.brawler.spread;
+            const angle = this.angle + spread;
+
+            if (this.brawler.role === 'thrower') {
+                // Метатель - пуля летит по дуге к цели
+                const targetX = this.x + Math.cos(angle) * 300;
+                const targetY = this.y + Math.sin(angle) * 300;
+                state.bullets.push(new Bullet(
+                    this.x, this.y, angle,
+                    this.brawler.bulletSpeed,
+                    this.brawler.damage,
+                    this, false, false, true,
+                    targetX, targetY
+                ));
+            } else {
+                state.bullets.push(new Bullet(
+                    this.x + Math.cos(angle) * 40,
+                    this.y + Math.sin(angle) * 40,
+                    angle,
+                    this.brawler.bulletSpeed,
+                    this.brawler.damage,
+                    this, false, false, false
+                ));
+            }
+        }
+
+        this.reloadTimer = this.brawler.reloadTime;
+        this.shootCooldown = 0.35;
+        this.shootAnim = 1;
+    }
+
+    useSuper() {
+        if (!this.superReady) return;
+        this.superReady = false;
+        this.superCharge = 0;
+
+        state.effects.push(new SuperEffect(this.x, this.y, this.brawler.color));
+
+        if (this.brawler.superType === 'shotgun') {
+            for (let i = 0; i < 10; i++) {
+                const spread = (Math.random() - 0.5) * 0.9;
+                const angle = this.angle + spread;
+                state.bullets.push(new Bullet(
+                    this.x + Math.cos(angle) * 40,
+                    this.y + Math.sin(angle) * 40,
+                    angle,
+                    this.brawler.bulletSpeed * 1.6,
+                    this.brawler.superDamage / 10,
+                    this, true, false, false
+                ));
+            }
+        } else if (this.brawler.superType === 'rapid') {
+            for (let i = 0; i < 15; i++) {
+                setTimeout(() => {
+                    if (this.health > 0) {
+                        state.bullets.push(new Bullet(
+                            this.x + Math.cos(this.angle) * 40,
+                            this.y + Math.sin(this.angle) * 40,
+                            this.angle + (Math.random() - 0.5) * 0.08,
+                            this.brawler.bulletSpeed * 1.4,
+                            this.brawler.superDamage / 15,
+                            this, true, false, false
+                        ));
+                    }
+                }, i * 40);
+            }
+        } else if (this.brawler.superType === 'charge') {
+            this.vx += Math.cos(this.angle) * 25;
+            this.vy += Math.sin(this.angle) * 25;
+            setTimeout(() => {
+                state.bots.forEach(bot => {
+                    if (bot.health > 0) {
+                        const dist = Math.hypot(bot.x - this.x, bot.y - this.y);
+                        if (dist < 100) {
+                            bot.takeDamage(this.brawler.superDamage, this);
+                            createParticles(bot.x, bot.y, '#ff0000', 20);
+                        }
+                    }
+                });
+            }, 350);
+        } else if (this.brawler.superType === 'rocket') {
+            state.bullets.push(new Bullet(
+                this.x + Math.cos(this.angle) * 40,
+                this.y + Math.sin(this.angle) * 40,
+                this.angle,
+                this.brawler.bulletSpeed * 0.9,
+                this.brawler.superDamage,
+                this, true, true, false,
+                this.x + Math.cos(this.angle) * 400,
+                this.y + Math.sin(this.angle) * 400
+            ));
+        } else if (this.brawler.superType === 'bomb') {
+            for (let i = 0; i < 3; i++) {
+                setTimeout(() => {
+                    const spread = (Math.random() - 0.5) * 0.5;
+                    const angle = this.angle + spread;
+                    const targetX = this.x + Math.cos(angle) * 350;
+                    const targetY = this.y + Math.sin(angle) * 350;
+                    state.bullets.push(new Bullet(
+                        this.x, this.y, angle,
+                        this.brawler.bulletSpeed * 1.2,
+                        this.brawler.superDamage / 3,
+                        this, true, false, true,
+                        targetX, targetY
+                    ));
+                }, i * 200);
+            }
+        } else if (this.brawler.superType === 'mine') {
+            for (let i = 0; i < 5; i++) {
+                setTimeout(() => {
+                    const angle = this.angle + (Math.random() - 0.5) * 1.5;
+                    const dist = 150 + Math.random() * 200;
+                    const targetX = this.x + Math.cos(angle) * dist;
+                    const targetY = this.y + Math.sin(angle) * dist;
+                    state.bullets.push(new Bullet(
+                        this.x, this.y, angle,
+                        this.brawler.bulletSpeed,
+                        this.brawler.superDamage / 5,
+                        this, true, false, true,
+                        targetX, targetY
+                    ));
+                }, i * 150);
+            }
+        }
+
+        createParticles(this.x, this.y, this.brawler.color, 25);
+        state.camera.shake = 8;
+    }
+
+    takeDamage(damage, attacker) {
+        this.health -= damage;
+        this.damageFlash = 1;
+        if (attacker && attacker !== this) {
+            attacker.superCharge = Math.min(100, attacker.superCharge + CONFIG.SUPER_CHARGE_PER_DAMAGE);
+            if (attacker.superCharge >= 100 && !attacker.superReady) attacker.superReady = true;
+        }
+        if (this.health <= 0) {
+            this.health = 0;
+            this.respawn();
+        }
+    }
+
+    chargeSuper(amount) {
+        this.superCharge = Math.min(100, this.superCharge + amount);
+        if (this.superCharge >= 100 && !this.superReady) this.superReady = true;
+    }
+
+    respawn() {
+        if (state.selectedMode === 1) { this.health = 0; return; }
+        setTimeout(() => {
+            this.x = 100 + Math.random() * (CONFIG.WIDTH - 200);
+            this.y = 100 + Math.random() * (CONFIG.HEIGHT - 200);
+            this.health = this.maxHealth;
+            this.gems = 0;
+            this.superCharge = 0;
+            this.superReady = false;
+        }, 2500);
+    }
+
+    draw(ctx) {
+        if (this.health <= 0) return;
+
+        ctx.save();
+        ctx.translate(this.x, this.y);
+
+        const breath = Math.sin(this.breathCycle) * 1.5;
+        const recoil = this.shootAnim * 6;
+
+        // Тень
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.beginPath();
+        ctx.ellipse(0, 32, 30, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Ноги с анимацией ходьбы
+        const legOffset = Math.sin(this.walkCycle) * 10;
+        const legWidth = 11;
+        const legHeight = 22;
+
+        // Левая нога
+        ctx.fillStyle = '#2c3e50';
+        ctx.fillRect(-13, 15 + legOffset, legWidth, legHeight);
+        ctx.fillStyle = '#1a1a1a';
+        ctx.fillRect(-14, 34 + legOffset, legWidth + 2, 7);
+
+        // Правая нога
+        ctx.fillStyle = '#2c3e50';
+        ctx.fillRect(2, 15 - legOffset, legWidth, legHeight);
+        ctx.fillStyle = '#1a1a1a';
+        ctx.fillRect(1, 34 - legOffset, legWidth + 2, 7);
+
+        // Тело
+        const bodyGrad = ctx.createLinearGradient(0, -22, 0, 18);
+        bodyGrad.addColorStop(0, lightenColor(this.brawler.color, 25));
+        bodyGrad.addColorStop(0.5, this.brawler.color);
+        bodyGrad.addColorStop(1, darkenColor(this.brawler.color, 20));
+        ctx.fillStyle = bodyGrad;
+        roundRect(ctx, -20, -18 + breath, 40, 38, 6);
+        ctx.fill();
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 3;
+        roundRect(ctx, -20, -18 + breath, 40, 38, 6);
+        ctx.stroke();
+
+        // Пояс
+        ctx.fillStyle = '#333';
+        ctx.fillRect(-20, 12 + breath, 40, 5);
+
+        // Руки
+        const armSwing = Math.sin(this.walkCycle) * 12;
+        const armWidth = 11;
+        const armHeight = 26;
+
+        // Левая рука
+        ctx.fillStyle = this.brawler.skinColor;
+        ctx.fillRect(-27, -10 + armSwing + breath, armWidth, armHeight);
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-27, -10 + armSwing + breath, armWidth, armHeight);
+
+        // Правая рука
+        ctx.fillStyle = this.brawler.skinColor;
+        ctx.fillRect(16, -10 - armSwing + breath, armWidth, armHeight);
+        ctx.strokeRect(16, -10 - armSwing + breath, armWidth, armHeight);
+
+        // Перчатки
+        ctx.fillStyle = this.brawler.color;
+        ctx.beginPath();
+        ctx.arc(-21, 18 + armSwing + breath, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(21, 18 - armSwing + breath, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Голова
+        const headY = -35 + breath;
+        ctx.fillStyle = this.brawler.skinColor;
+        ctx.beginPath();
+        ctx.arc(0, headY, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Волосы/шлем
+        ctx.fillStyle = this.brawler.hairColor;
+        ctx.beginPath();
+        ctx.arc(0, headY - 3, 20, Math.PI, 0);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(0, headY - 8, 15, Math.PI, 0);
+        ctx.fill();
+
+        // Уши
+        ctx.fillStyle = this.brawler.skinColor;
+        ctx.beginPath();
+        ctx.arc(-19, headY, 4, 0, Math.PI * 2);
+        ctx.arc(19, headY, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Глаза
+        const eyeOffsetX = this.facing * 2;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.ellipse(-7 + eyeOffsetX, headY - 2, 5, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(7 + eyeOffsetX, headY - 2, 5, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Зрачки
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.arc(-6 + eyeOffsetX + this.facing * 1.5, headY - 2, 2.5, 0, Math.PI * 2);
+        ctx.arc(8 + eyeOffsetX + this.facing * 1.5, headY - 2, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Блик в глазах
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(-7 + eyeOffsetX, headY - 4, 1.5, 0, Math.PI * 2);
+        ctx.arc(7 + eyeOffsetX, headY - 4, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Рот
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        if (this.damageFlash > 0) {
+            // Открытый рот при уроне
+            ctx.arc(eyeOffsetX, headY + 8, 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#8b0000';
+            ctx.fill();
+        } else {
+            ctx.moveTo(-4 + eyeOffsetX, headY + 8);
+            ctx.quadraticCurveTo(eyeOffsetX, headY + 11, 4 + eyeOffsetX, headY + 8);
+        }
+        ctx.stroke();
+
+        // Оружие (поверх всего)
+        ctx.rotate(this.angle);
+        const weaponY = -recoil;
+
+        if (this.brawler.role === 'thrower') {
+            // Метатель - сумка/корзина
+            ctx.fillStyle = '#5c3317';
+            roundRect(ctx, 15, -12 + weaponY, 30, 24, 4);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            roundRect(ctx, 15, -12 + weaponY, 30, 24, 4);
+            ctx.stroke();
+            // Граната в руке
+            ctx.fillStyle = '#2f3542';
+            ctx.beginPath();
+            ctx.arc(30, 0 + weaponY, 8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#ff4444';
+            ctx.fillRect(28, -10 + weaponY, 4, 6);
+        } else if (this.brawler.ammoType === 'rocket') {
+            // Ракетница
+            ctx.fillStyle = '#555';
+            roundRect(ctx, 18, -10 + weaponY, 40, 20, 3);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            roundRect(ctx, 18, -10 + weaponY, 40, 20, 3);
+            ctx.stroke();
+            ctx.fillStyle = '#ff4444';
+            ctx.fillRect(50, -8 + weaponY, 10, 16);
+        } else if (this.brawler.ammoType === 'shell') {
+            // Дробовик
+            ctx.fillStyle = '#3d2817';
+            roundRect(ctx, 18, -8 + weaponY, 45, 16, 3);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            roundRect(ctx, 18, -8 + weaponY, 45, 16, 3);
+            ctx.stroke();
+            ctx.fillStyle = '#8b4513';
+            ctx.fillRect(18, -4 + weaponY, 45, 3);
+        } else {
+            // Пистолет/револьвер
+            ctx.fillStyle = '#444';
+            roundRect(ctx, 18, -7 + weaponY, 32, 14, 2);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            roundRect(ctx, 18, -7 + weaponY, 32, 14, 2);
+            ctx.stroke();
+            ctx.fillStyle = '#222';
+            ctx.fillRect(45, -9 + weaponY, 8, 18);
+        }
+
+        ctx.restore();
+
+        // Эффект урона (красная вспышка)
+        if (this.damageFlash > 0) {
+            ctx.globalAlpha = this.damageFlash * 0.4;
+            ctx.fillStyle = '#ff0000';
+            ctx.beginPath();
+            ctx.arc(0, 0, this.radius + 5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+        }
+
+        // Полоска здоровья
+        const barWidth = 75;
+        const barHeight = 12;
+        const barY = -75;
+        ctx.fillStyle = '#000';
+        roundRect(ctx, this.x - barWidth/2 - 2, this.y + barY - 2, barWidth + 4, barHeight + 4, 3);
+        ctx.fill();
+        ctx.fillStyle = '#333';
+        ctx.fillRect(this.x - barWidth/2, this.y + barY, barWidth, barHeight);
+        const hpRatio = this.health / this.maxHealth;
+        ctx.fillStyle = hpRatio > 0.5 ? '#00ff00' : hpRatio > 0.25 ? '#ffaa00' : '#ff0000';
+        ctx.fillRect(this.x - barWidth/2, this.y + barY, barWidth * hpRatio, barHeight);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(this.x - barWidth/2, this.y + barY, barWidth, barHeight);
+
+        // Индикатор Супер
+        if (this.superCharge > 0) {
+            const superBarY = barY - 12;
+            ctx.fillStyle = '#000';
+            ctx.fillRect(this.x - barWidth/2, this.y + superBarY, barWidth, 8);
+            const superGrad = ctx.createLinearGradient(this.x - barWidth/2, 0, this.x + barWidth/2, 0);
+            superGrad.addColorStop(0, '#ffeb3b');
+            superGrad.addColorStop(1, '#ff9800');
+            ctx.fillStyle = superGrad;
+            ctx.fillRect(this.x - barWidth/2, this.y + superBarY, barWidth * (this.superCharge / 100), 8);
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(this.x - barWidth/2, this.y + superBarY, barWidth, 8);
+
+            if (this.superReady) {
+                ctx.fillStyle = '#ffeb3b';
+                ctx.font = 'bold 13px Arial';
+                ctx.textAlign = 'center';
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 3;
+                ctx.strokeText('⚡СУПЕР⚡', this.x, this.y + superBarY - 4);
+                ctx.fillText('⚡СУПЕР⚡', this.x, this.y + superBarY - 4);
+            }
+        }
+
+        // Имя
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 15px Arial';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 3;
+        ctx.strokeText(this.brawler.name, this.x, this.y - 85);
+        ctx.fillText(this.brawler.name, this.x, this.y - 85);
+
+        // Кристаллы
+        if (this.gems > 0) {
+            ctx.fillStyle = '#00d2ff';
+            ctx.font = 'bold 17px Arial';
+            ctx.strokeText('💎' + this.gems, this.x, this.y - 100);
+            ctx.fillText('💎' + this.gems, this.x, this.y - 100);
+        }
+    }
+}
+
+class Bullet extends Entity {
+    constructor(x, y, angle, speed, damage, owner, isSuper = false, isRocket = false, isThrown = false, targetX = null, targetY = null) {
+        super(x, y, isRocket ? 14 : isThrown ? 12 : 9);
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed;
+        this.damage = damage;
+        this.owner = owner;
+        this.lifetime = 2.5;
+        this.trail = [];
+        this.isSuper = isSuper;
+        this.isRocket = isRocket;
+        this.isThrown = isThrown;
+        this.targetX = targetX;
+        this.targetY = targetY;
+        this.throwProgress = 0;
+        this.throwDuration = 0.8;
+        this.startX = x;
+        this.startY = y;
+        this.arcHeight = 80;
+        this.exploded = false;
+
+        if (isThrown) {
+            this.lifetime = 1.2;
+        }
+    }
+
+    update() {
+        this.trail.push({ x: this.x, y: this.y });
+        if (this.trail.length > 10) this.trail.shift();
+
+        if (this.isThrown) {
+            // Параболическая траектория для метателей
+            this.throwProgress += (1/60) / this.throwDuration;
+            if (this.throwProgress >= 1) {
+                this.throwProgress = 1;
+                if (!this.exploded) {
+                    this.explode();
+                }
+            }
+            const t = this.throwProgress;
+            this.x = lerp(this.startX, this.targetX, t);
+            this.y = lerp(this.startY, this.targetY, t) - Math.sin(t * Math.PI) * this.arcHeight;
+        } else {
+            this.x += this.vx;
+            this.y += this.vy;
+        }
+
+        this.lifetime -= 1/60;
+
+        if (!this.isThrown) {
+            state.obstacles.forEach(obs => {
+                const dist = Math.hypot(this.x - obs.x, this.y - obs.y);
+                if (dist < obs.radius) {
+                    this.lifetime = 0;
+                    createParticles(this.x, this.y, '#888', 8);
+                    if (this.isRocket) createExplosion(this.x, this.y, 120, this.damage);
+                }
+            });
+        }
+
+        if (this.lifetime <= 0 && this.isThrown && !this.exploded) {
+            this.explode();
+        }
+    }
+
+    explode() {
+        this.exploded = true;
+        this.lifetime = 0;
+        createParticles(this.x, this.y, '#ff6600', 25);
+        createParticles(this.x, this.y, '#ffeb3b', 15);
+        state.camera.shake = 6;
+
+        const targets = [state.player, ...state.bots];
+        targets.forEach(target => {
+            if (target && target.health > 0) {
+                const dist = Math.hypot(target.x - this.x, target.y - this.y);
+                if (dist < 100) {
+                    target.takeDamage(this.damage * (1 - dist / 100), this.owner);
+                }
+            }
+        });
+    }
+
+    draw(ctx) {
+        // След
+        this.trail.forEach((point, i) => {
+            ctx.globalAlpha = i / this.trail.length * 0.5;
+            ctx.fillStyle = this.isSuper ? '#ffeb3b' : this.isThrown ? '#ff6600' : '#ff9800';
+            ctx.beginPath();
+            ctx.arc(point.x, point.y, this.radius * (i / this.trail.length), 0, Math.PI * 2);
+            ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+
+        if (this.isThrown) {
+            // Граната/мина в полёте
+            const t = this.throwProgress;
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(t * Math.PI * 3);
+
+            // Тень на земле
+            ctx.fillStyle = 'rgba(0,0,0,0.3)';
+            ctx.beginPath();
+            ctx.ellipse(0, Math.sin(t * Math.PI) * this.arcHeight + 5, 10, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (this.owner && this.owner.brawler.name === 'ТИК') {
+                // Мина
+                ctx.fillStyle = '#2f3542';
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.fillStyle = '#ff0000';
+                ctx.beginPath();
+                ctx.arc(0, -3, 3, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                // Граната
+                ctx.fillStyle = '#2f3542';
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.fillStyle = '#ff4444';
+                ctx.fillRect(-2, -this.radius - 4, 4, 6);
+                // Искра
+                if (Math.random() > 0.5) {
+                    ctx.fillStyle = '#ffeb3b';
+                    ctx.beginPath();
+                    ctx.arc(0, -this.radius - 5, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+            ctx.restore();
+        } else if (this.isRocket) {
+            // Ракета
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(Math.atan2(this.vy, this.vx));
+
+            ctx.fillStyle = '#ff4444';
+            roundRect(ctx, -this.radius, -this.radius/2, this.radius * 2, this.radius, 3);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            roundRect(ctx, -this.radius, -this.radius/2, this.radius * 2, this.radius, 3);
+            ctx.stroke();
+
+            // Огонь сзади
+            ctx.fillStyle = '#ffeb3b';
+            ctx.beginPath();
+            ctx.moveTo(-this.radius, -4);
+            ctx.lineTo(-this.radius - 10 - Math.random() * 5, 0);
+            ctx.lineTo(-this.radius, 4);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#ff6600';
+            ctx.beginPath();
+            ctx.moveTo(-this.radius, -2);
+            ctx.lineTo(-this.radius - 6 - Math.random() * 3, 0);
+            ctx.lineTo(-this.radius, 2);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.restore();
+        } else {
+            // Обычная пуля
+            const grad = ctx.createRadialGradient(this.x - 2, this.y - 2, 1, this.x, this.y, this.radius);
+            grad.addColorStop(0, '#fff');
+            grad.addColorStop(0.5, this.isSuper ? '#ffeb3b' : '#ffaa00');
+            grad.addColorStop(1, '#ff6600');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#cc4400';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        }
+    }
+}
+
+class Obstacle extends Entity {
+    constructor(x, y, radius, color) {
+        super(x, y, radius);
+        this.color = color;
+    }
+
+    draw(ctx) {
+        const grad = ctx.createRadialGradient(this.x - this.radius * 0.3, this.y - this.radius * 0.3, 2, this.x, this.y, this.radius);
+        grad.addColorStop(0, lightenColor(this.color, 30));
+        grad.addColorStop(1, darkenColor(this.color, 25));
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.beginPath();
+        ctx.arc(this.x - this.radius * 0.3, this.y - this.radius * 0.3, this.radius * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+class MapObject extends Entity {
+    constructor(x, y, radius, type, solid = true) {
+        super(x, y, radius);
+        this.type = type;
+        this.solid = solid;
+        this.animPhase = Math.random() * Math.PI * 2;
+    }
+
+    draw(ctx) {
+        const time = state.animTime || 0;
+        const sway = Math.sin(time + this.animPhase) * 2;
+
+        ctx.save();
+        ctx.translate(this.x, this.y);
+
+        // Тень
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath();
+        ctx.ellipse(0, this.radius * 0.8, this.radius * 0.9, this.radius * 0.35, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const map = MAPS[state.selectedMap];
+
+        if (this.type === 'cactus') {
+            // Кактус
+            ctx.fillStyle = '#2d5016';
+            roundRect(ctx, -12, -this.radius, 24, this.radius * 2, 8);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            roundRect(ctx, -12, -this.radius, 24, this.radius * 2, 8);
+            ctx.stroke();
+            // Ветки
+            ctx.fillStyle = '#2d5016';
+            roundRect(ctx, -25, -this.radius * 0.3, 15, 10, 5);
+            ctx.fill();
+            ctx.stroke();
+            roundRect(ctx, 10, -this.radius * 0.6, 15, 10, 5);
+            ctx.fill();
+            ctx.stroke();
+            // Колючки
+            ctx.strokeStyle = '#8b7355';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < 6; i++) {
+                const y = -this.radius + 10 + i * 12;
+                ctx.beginPath();
+                ctx.moveTo(-12, y);
+                ctx.lineTo(-18, y - 3);
+                ctx.moveTo(12, y + 5);
+                ctx.lineTo(18, y + 2);
+                ctx.stroke();
+            }
+        } else if (this.type === 'skull') {
+            // Череп
+            ctx.fillStyle = '#f5f5dc';
+            ctx.beginPath();
+            ctx.arc(0, -5, this.radius * 0.7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            // Глазницы
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(-8, -8, 5, 0, Math.PI * 2);
+            ctx.arc(8, -8, 5, 0, Math.PI * 2);
+            ctx.fill();
+            // Нос
+            ctx.beginPath();
+            ctx.moveTo(0, -2);
+            ctx.lineTo(-3, 4);
+            ctx.lineTo(3, 4);
+            ctx.closePath();
+            ctx.fill();
+            // Зубы
+            ctx.fillStyle = '#fff';
+            for (let i = -2; i <= 2; i++) {
+                ctx.fillRect(i * 4 - 1.5, 5, 3, 6);
+            }
+        } else if (this.type === 'rock') {
+            // Камень
+            const grad = ctx.createRadialGradient(-10, -10, 3, 0, 0, this.radius);
+            grad.addColorStop(0, '#a0a0a0');
+            grad.addColorStop(1, '#505050');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, this.radius, this.radius * 0.75, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
+            ctx.beginPath();
+            ctx.arc(-8, -8, 8, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (this.type === 'barrel') {
+            // Бочка
+            ctx.fillStyle = '#8b4513';
+            roundRect(ctx, -this.radius * 0.7, -this.radius, this.radius * 1.4, this.radius * 2, 5);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            roundRect(ctx, -this.radius * 0.7, -this.radius, this.radius * 1.4, this.radius * 2, 5);
+            ctx.stroke();
+            // Обручи
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-this.radius * 0.7, -this.radius * 0.5);
+            ctx.lineTo(this.radius * 0.7, -this.radius * 0.5);
+            ctx.moveTo(-this.radius * 0.7, this.radius * 0.5);
+            ctx.lineTo(this.radius * 0.7, this.radius * 0.5);
+            ctx.stroke();
+        } else if (this.type === 'tree') {
+            // Дерево
+            ctx.fillStyle = '#5c3317';
+            ctx.fillRect(-8, 0, 16, this.radius);
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(-8, 0, 16, this.radius);
+            // Крона
+            ctx.fillStyle = '#2d5016';
+            ctx.beginPath();
+            ctx.arc(0, -this.radius * 0.5 + sway, this.radius * 0.9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillStyle = '#4a7c2e';
+            ctx.beginPath();
+            ctx.arc(-8, -this.radius * 0.6 + sway, this.radius * 0.5, 0, Math.PI * 2);
+            ctx.arc(8, -this.radius * 0.4 + sway, this.radius * 0.5, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (this.type === 'bush') {
+            // Куст
+            ctx.fillStyle = '#4a7c2e';
+            ctx.beginPath();
+            ctx.arc(0, 0, this.radius * 0.8, 0, Math.PI * 2);
+            ctx.arc(-10, -5, this.radius * 0.6, 0, Math.PI * 2);
+            ctx.arc(10, -3, this.radius * 0.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        } else if (this.type === 'stump') {
+            // Пень
+            ctx.fillStyle = '#5c3317';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, this.radius * 0.8, this.radius * 0.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillStyle = '#8b6f47';
+            ctx.beginPath();
+            ctx.ellipse(0, -3, this.radius * 0.6, this.radius * 0.35, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Кольца
+            ctx.strokeStyle = '#5c3317';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.ellipse(0, -3, this.radius * 0.4, this.radius * 0.2, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        } else if (this.type === 'flower') {
+            // Цветок
+            ctx.fillStyle = '#2d5016';
+            ctx.fillRect(-2, 0, 4, this.radius * 0.8);
+            const colors = ['#ff6b9d', '#ffd700', '#ff4757', '#a29bfe'];
+            ctx.fillStyle = colors[Math.floor(this.animPhase) % colors.length];
+            for (let i = 0; i < 5; i++) {
+                const a = (i / 5) * Math.PI * 2 + time * 0.5;
+                ctx.beginPath();
+                ctx.arc(Math.cos(a) * 8, -this.radius * 0.5 + Math.sin(a) * 8, 6, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.fillStyle = '#ffd700';
+            ctx.beginPath();
+            ctx.arc(0, -this.radius * 0.5, 5, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (this.type === 'pillar') {
+            // Колонна
+            const grad = ctx.createLinearGradient(-this.radius * 0.6, 0, this.radius * 0.6, 0);
+            grad.addColorStop(0, '#8b7355');
+            grad.addColorStop(0.5, '#d4b896');
+            grad.addColorStop(1, '#6b5344');
+            ctx.fillStyle = grad;
+            ctx.fillRect(-this.radius * 0.6, -this.radius * 1.5, this.radius * 1.2, this.radius * 2);
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(-this.radius * 0.6, -this.radius * 1.5, this.radius * 1.2, this.radius * 2);
+            // Капитель
+            ctx.fillStyle = '#d4b896';
+            ctx.fillRect(-this.radius * 0.8, -this.radius * 1.6, this.radius * 1.6, this.radius * 0.3);
+            ctx.strokeRect(-this.radius * 0.8, -this.radius * 1.6, this.radius * 1.6, this.radius * 0.3);
+            // База
+            ctx.fillRect(-this.radius * 0.8, this.radius * 0.3, this.radius * 1.6, this.radius * 0.3);
+            ctx.strokeRect(-this.radius * 0.8, this.radius * 0.3, this.radius * 1.6, this.radius * 0.3);
+        } else if (this.type === 'wall') {
+            // Стена
+            ctx.fillStyle = '#6a6a8a';
+            roundRect(ctx, -this.radius, -this.radius * 0.5, this.radius * 2, this.radius, 4);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            roundRect(ctx, -this.radius, -this.radius * 0.5, this.radius * 2, this.radius, 4);
+            ctx.stroke();
+            // Кирпичи
+            ctx.strokeStyle = '#4a4a6a';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < 3; i++) {
+                ctx.beginPath();
+                ctx.moveTo(-this.radius, -this.radius * 0.5 + i * (this.radius / 3));
+                ctx.lineTo(this.radius, -this.radius * 0.5 + i * (this.radius / 3));
+                ctx.stroke();
+            }
+        } else if (this.type === 'torch') {
+            // Факел
+            ctx.fillStyle = '#5c3317';
+            ctx.fillRect(-4, -this.radius * 0.3, 8, this.radius);
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(-4, -this.radius * 0.3, 8, this.radius);
+            // Огонь
+            const flicker = Math.sin(time * 10 + this.animPhase) * 3;
+            ctx.fillStyle = '#ff6600';
+            ctx.beginPath();
+            ctx.ellipse(0, -this.radius * 0.5 + flicker, 10, 15, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffeb3b';
+            ctx.beginPath();
+            ctx.ellipse(0, -this.radius * 0.5 + flicker, 5, 8, 0, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (this.type === 'arch') {
+            // Арка
+            ctx.fillStyle = '#8b7355';
+            ctx.fillRect(-this.radius, -this.radius * 1.5, this.radius * 0.4, this.radius * 2);
+            ctx.fillRect(this.radius * 0.6, -this.radius * 1.5, this.radius * 0.4, this.radius * 2);
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(-this.radius, -this.radius * 1.5, this.radius * 0.4, this.radius * 2);
+            ctx.strokeRect(this.radius * 0.6, -this.radius * 1.5, this.radius * 0.4, this.radius * 2);
+            // Верх
+            ctx.fillStyle = '#8b7355';
+            ctx.beginPath();
+            ctx.arc(0, -this.radius * 1.5, this.radius * 0.8, Math.PI, 0);
+            ctx.fill();
+            ctx.stroke();
+        } else if (this.type === 'pine') {
+            // Ёлка
+            ctx.fillStyle = '#5c3317';
+            ctx.fillRect(-5, 0, 10, this.radius * 0.6);
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(-5, 0, 10, this.radius * 0.6);
+            // Ярусы
+            ctx.fillStyle = '#2d5016';
+            for (let i = 0; i < 3; i++) {
+                const y = -this.radius * 0.3 - i * this.radius * 0.4;
+                const w = this.radius * (0.9 - i * 0.2);
+                ctx.beginPath();
+                ctx.moveTo(-w, y);
+                ctx.lineTo(0, y - this.radius * 0.5);
+                ctx.lineTo(w, y);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            }
+            // Снег
+            ctx.fillStyle = '#fff';
+            for (let i = 0; i < 3; i++) {
+                const y = -this.radius * 0.3 - i * this.radius * 0.4 - this.radius * 0.3;
+                const w = this.radius * (0.9 - i * 0.2) * 0.7;
+                ctx.beginPath();
+                ctx.ellipse(0, y, w, 4, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        } else if (this.type === 'snowman') {
+            // Снеговик
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(0, this.radius * 0.3, this.radius * 0.7, 0, Math.PI * 2);
+            ctx.arc(0, -this.radius * 0.3, this.radius * 0.55, 0, Math.PI * 2);
+            ctx.arc(0, -this.radius * 0.8, this.radius * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            // Глаза
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(-6, -this.radius * 0.9, 2.5, 0, Math.PI * 2);
+            ctx.arc(6, -this.radius * 0.9, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            // Нос-морковка
+            ctx.fillStyle = '#ff6600';
+            ctx.beginPath();
+            ctx.moveTo(0, -this.radius * 0.85);
+            ctx.lineTo(12, -this.radius * 0.8);
+            ctx.lineTo(0, -this.radius * 0.75);
+            ctx.closePath();
+            ctx.fill();
+            // Шляпа
+            ctx.fillStyle = '#000';
+            ctx.fillRect(-12, -this.radius * 1.1, 24, 4);
+            ctx.fillRect(-8, -this.radius * 1.4, 16, 8);
+        } else if (this.type === 'gift') {
+            // Подарок
+            ctx.fillStyle = '#ff4757';
+            roundRect(ctx, -this.radius * 0.6, -this.radius * 0.6, this.radius * 1.2, this.radius * 1.2, 3);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            roundRect(ctx, -this.radius * 0.6, -this.radius * 0.6, this.radius * 1.2, this.radius * 1.2, 3);
+            ctx.stroke();
+            // Лента
+            ctx.fillStyle = '#ffd700';
+            ctx.fillRect(-3, -this.radius * 0.6, 6, this.radius * 1.2);
+            ctx.fillRect(-this.radius * 0.6, -3, this.radius * 1.2, 6);
+            // Бант
+            ctx.fillStyle = '#ffd700';
+            ctx.beginPath();
+            ctx.arc(-6, -this.radius * 0.6, 5, 0, Math.PI * 2);
+            ctx.arc(6, -this.radius * 0.6, 5, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (this.type === 'snowdrift') {
+            // Сугроб
+            ctx.fillStyle = '#f0f8ff';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, this.radius, this.radius * 0.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#b0c4de';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.ellipse(-5, -3, this.radius * 0.5, this.radius * 0.3, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.restore();
+    }
+}
+
+class Particle {
+    constructor(x, y, color, size = null) {
+        this.x = x;
+        this.y = y;
+        this.vx = (Math.random() - 0.5) * 14;
+        this.vy = (Math.random() - 0.5) * 14;
+        this.life = 1;
+        this.color = color;
+        this.size = size || Math.random() * 8 + 4;
+        this.gravity = 0.4;
+    }
+    update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vy += this.gravity;
+        this.life -= 0.025;
+    }
+    draw(ctx) {
+        ctx.globalAlpha = Math.max(0, this.life);
+        ctx.fillStyle = this.color;
+        ctx.fillRect(this.x - this.size/2, this.y - this.size/2, this.size, this.size);
+        ctx.globalAlpha = 1;
+    }
+}
+
+class SuperEffect {
+    constructor(x, y, color) {
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        this.life = 1;
+        this.radius = 10;
+    }
+    update() {
+        this.life -= 0.025;
+        this.radius += 4;
+    }
+    draw(ctx) {
+        ctx.globalAlpha = this.life * 0.6;
+        ctx.strokeStyle = this.color;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+    }
+}
+
+function createParticles(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+        state.particles.push(new Particle(x, y, color));
+    }
+}
+
+function createExplosion(x, y, radius, damage) {
+    createParticles(x, y, '#ff4444', 35);
+    createParticles(x, y, '#ffeb3b', 25);
+    createParticles(x, y, '#ff6600', 20);
+    state.camera.shake = 10;
+
+    const targets = [state.player, ...state.bots];
+    targets.forEach(target => {
+        if (target && target.health > 0) {
+            const dist = Math.hypot(target.x - x, target.y - y);
+            if (dist < radius) {
+                target.takeDamage(damage * (1 - dist / radius), null);
+            }
+        }
+    });
+}
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function lightenColor(color, percent) {
+    const num = parseInt(color.replace("#",""), 16);
+    const amt = Math.round(2.55 * percent);
+    const R = Math.min(255, (num >> 16) + amt);
+    const G = Math.min(255, ((num >> 8) & 0x00FF) + amt);
+    const B = Math.min(255, (num & 0x0000FF) + amt);
+    return "#" + ((1 << 24) + (R << 16) + (G << 8) + B).toString(16).slice(1);
+}
+
+function darkenColor(color, percent) {
+    const num = parseInt(color.replace("#",""), 16);
+    const amt = Math.round(2.55 * percent);
+    const R = Math.max(0, (num >> 16) - amt);
+    const G = Math.max(0, ((num >> 8) & 0x00FF) - amt);
+    const B = Math.max(0, (num & 0x0000FF) - amt);
+    return "#" + ((1 << 24) + (R << 16) + (G << 8) + B).toString(16).slice(1);
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+}
+
+function generateMap() {
+    state.mapObjects = [];
+    const map = MAPS[state.selectedMap];
+    const objectTypes = map.objects;
+
+    // Границы карты
+    const margin = 80;
+    const count = 25;
+
+    for (let i = 0; i < count; i++) {
+        const x = margin + Math.random() * (CONFIG.WIDTH - margin * 2);
+        const y = margin + Math.random() * (CONFIG.HEIGHT - margin * 2);
+
+        // Не спавнить слишком близко к центру (где игрок)
+        const distToCenter = Math.hypot(x - CONFIG.WIDTH/2, y - CONFIG.HEIGHT/2);
+        if (distToCenter < 150) continue;
+
+        const type = objectTypes[Math.floor(Math.random() * objectTypes.length)];
+        let radius = 35;
+        let solid = true;
+
+        if (type === 'bush' || type === 'flower') {
+            radius = 25;
+            solid = false; // кусты не блокируют
+        } else if (type === 'torch') {
+            radius = 20;
+            solid = false;
+        } else if (type === 'snowdrift') {
+            radius = 40;
+            solid = false;
+        } else if (type === 'arch') {
+            radius = 50;
+        } else if (type === 'pillar') {
+            radius = 35;
+        }
+
+        state.mapObjects.push(new MapObject(x, y, radius, type, solid));
+    }
+
+    // Камни/препятствия (старые)
+    state.obstacles = [];
+    for (let i = 0; i < 8; i++) {
+        const x = 150 + Math.random() * (CONFIG.WIDTH - 300);
+        const y = 150 + Math.random() * (CONFIG.HEIGHT - 300);
+        state.obstacles.push(new Obstacle(x, y, 50 + Math.random() * 40, map.accentColor));
+    }
+}
+
+function init() {
+    const canvas = document.getElementById('game');
+    state.dpr = window.devicePixelRatio || 1;
+
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
+    canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
+    canvas.addEventListener('touchend', handleTouchEnd, { passive: false });
+
+    canvas.addEventListener('mousemove', e => {
+        const rect = canvas.getBoundingClientRect();
+        state.mouse.x = (e.clientX - rect.left) * (CONFIG.WIDTH / rect.width);
+        state.mouse.y = (e.clientY - rect.top) * (CONFIG.HEIGHT / rect.height);
+    });
+
+    canvas.addEventListener('mousedown', () => state.mouse.down = true);
+    canvas.addEventListener('mouseup', () => state.mouse.down = false);
+
+    canvas.addEventListener('click', handleClick);
+
+    requestAnimationFrame(gameLoop);
+}
+
+function resizeCanvas() {
+    const canvas = document.getElementById('game');
+    const aspect = CONFIG.WIDTH / CONFIG.HEIGHT;
+    const windowAspect = window.innerWidth / window.innerHeight;
+
+    let cssWidth, cssHeight;
+    if (windowAspect > aspect) {
+        cssHeight = window.innerHeight;
+        cssWidth = cssHeight * aspect;
+    } else {
+        cssWidth = window.innerWidth;
+        cssHeight = cssWidth / aspect;
+    }
+
+    canvas.style.width = cssWidth + 'px';
+    canvas.style.height = cssHeight + 'px';
+    canvas.width = CONFIG.WIDTH * state.dpr;
+    canvas.height = CONFIG.HEIGHT * state.dpr;
+
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+}
+
+function handleTouchStart(e) {
+    e.preventDefault();
+
+    for (let i = 0; i < e.changedTouches.length; i++) {
+        const touch = e.changedTouches[i];
+        const rect = e.target.getBoundingClientRect();
+        const x = (touch.clientX - rect.left) * (CONFIG.WIDTH / rect.width);
+        const y = (touch.clientY - rect.top) * (CONFIG.HEIGHT / rect.height);
+
+        if (state.phase === 'playing') {
+            // Кнопка Супер (правый верхний угол)
+            const superDist = Math.hypot(x - state.superButton.x, y - state.superButton.y);
+            if (superDist < CONFIG.SUPER_BUTTON_RADIUS && state.player && state.player.superReady) {
+                state.player.useSuper();
+                continue;
+            }
+
+            // Левая половина - джойстик движения
+            if (x < CONFIG.WIDTH * 0.45 && !state.moveJoystick.active) {
+                state.moveJoystick.active = true;
+                state.moveJoystick.originX = x;
+                state.moveJoystick.originY = y;
+                state.moveJoystick.x = x;
+                state.moveJoystick.y = y;
+                state.moveJoystick.touchId = touch.identifier;
+            }
+            // Правая нижняя часть - джойстик прицеливания
+            else if (x >= CONFIG.WIDTH * 0.55 && y > CONFIG.HEIGHT * 0.5 && !state.aimJoystick.active) {
+                state.aimJoystick.active = true;
+                state.aimJoystick.originX = x;
+                state.aimJoystick.originY = y;
+                state.aimJoystick.x = x;
+                state.aimJoystick.y = y;
+                state.aimJoystick.touchId = touch.identifier;
+            }
+        } else {
+            handleClick({ clientX: touch.clientX, clientY: touch.clientY, target: e.target });
+        }
+    }
+}
+
+function handleTouchMove(e) {
+    e.preventDefault();
+
+    for (let i = 0; i < e.changedTouches.length; i++) {
+        const touch = e.changedTouches[i];
+        const rect = e.target.getBoundingClientRect();
+        const x = (touch.clientX - rect.left) * (CONFIG.WIDTH / rect.width);
+        const y = (touch.clientY - rect.top) * (CONFIG.HEIGHT / rect.height);
+
+        if (state.moveJoystick.active && touch.identifier === state.moveJoystick.touchId) {
+            state.moveJoystick.x = x;
+            state.moveJoystick.y = y;
+        }
+
+        if (state.aimJoystick.active && touch.identifier === state.aimJoystick.touchId) {
+            state.aimJoystick.x = x;
+            state.aimJoystick.y = y;
+        }
+    }
+}
+
+function handleTouchEnd(e) {
+    e.preventDefault();
+
+    for (let i = 0; i < e.changedTouches.length; i++) {
+        const touch = e.changedTouches[i];
+
+        if (state.moveJoystick.active && touch.identifier === state.moveJoystick.touchId) {
+            state.moveJoystick.active = false;
+            state.moveJoystick.touchId = null;
+        }
+
+        if (state.aimJoystick.active && touch.identifier === state.aimJoystick.touchId) {
+            state.aimJoystick.active = false;
+            state.aimJoystick.touchId = null;
+        }
+    }
+}
+
+function handleClick(e) {
+    const rect = e.target.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (CONFIG.WIDTH / rect.width);
+    const y = (e.clientY - rect.top) * (CONFIG.HEIGHT / rect.height);
+
+    if (state.phase === 'menu') {
+        // Бойцы
+        for (let i = 0; i < BRAWLERS.length; i++) {
+            const bx = 80 + i * 250;
+            const by = 240;
+            if (x >= bx && x <= bx + 220 && y >= by && y <= by + 300) {
+                state.selectedBrawler = i;
+            }
+        }
+
+        // Режимы
+        for (let i = 0; i < MODES.length; i++) {
+            const mx = 100 + i * 480;
+            const my = 580;
+            if (x >= mx && x <= mx + 440 && y >= my && y <= my + 90) {
+                state.selectedMode = i;
+            }
+        }
+
+        // Карты
+        for (let i = 0; i < MAPS.length; i++) {
+            const cx = 100 + i * 370;
+            const cy = 700;
+            if (x >= cx && x <= cx + 340 && y >= cy && y <= cy + 80) {
+                state.selectedMap = i;
+            }
+        }
+
+        // Играть
+        if (x >= 650 && x <= 950 && y >= 800 && y <= 870) {
+            startGame();
+        }
+    }
+
+    if (state.phase === 'gameover') {
+        if (x >= 650 && x <= 950 && y >= 400 && y <= 480) {
+            state.phase = 'menu';
+        }
+    }
+}
+
+function startGame() {
+    state.phase = 'playing';
+    state.bullets = [];
+    state.particles = [];
+    state.effects = [];
+    state.obstacles = [];
+    state.mapObjects = [];
+    state.gems = [];
+    state.gameTime = CONFIG.GAME_TIME;
+    state.winner = null;
+    state.moveJoystick = { active: false, x: 0, y: 0, originX: 0, originY: 0, touchId: null };
+    state.aimJoystick = { active: false, x: 0, y: 0, originX: 0, originY: 0, touchId: null };
+    state.superButton = { x: CONFIG.WIDTH - 120, y: 150, pressed: false };
+    state.camera.shake = 0;
+
+    generateMap();
+
+    state.player = new Player(CONFIG.WIDTH / 2, CONFIG.HEIGHT - 150, BRAWLERS[state.selectedBrawler]);
+
+    state.bots = [];
+    for (let i = 0; i < CONFIG.BOT_COUNT; i++) {
+        const brawler = BRAWLERS[Math.floor(Math.random() * BRAWLERS.length)];
+        const bot = new Player(
+            100 + Math.random() * (CONFIG.WIDTH - 200),
+            100 + Math.random() * (CONFIG.HEIGHT - 200),
+            brawler, true
+        );
+        state.bots.push(bot);
+    }
+
+    if (state.selectedMode === 0) {
+        for (let i = 0; i < 12; i++) {
+            state.gems.push({
+                x: 200 + Math.random() * (CONFIG.WIDTH - 400),
+                y: 200 + Math.random() * (CONFIG.HEIGHT - 400),
+                collected: false
+            });
+        }
+    }
+}
+
+function update() {
+    if (state.phase !== 'playing') return;
+
+    state.animTime = (state.animTime || 0) + 1/60;
+    state.gameTime -= 1/60;
+
+    if (state.camera.shake > 0) state.camera.shake *= 0.9;
+    if (state.camera.shake < 0.1) state.camera.shake = 0;
+
+    if (state.player && state.player.health > 0) {
+        if (state.moveJoystick.active) {
+            const dx = state.moveJoystick.x - state.moveJoystick.originX;
+            const dy = state.moveJoystick.y - state.moveJoystick.originY;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist > CONFIG.JOYSTICK_DEAD_ZONE) {
+                const angle = Math.atan2(dy, dx);
+                const force = Math.min(dist, CONFIG.JOYSTICK_RADIUS) / CONFIG.JOYSTICK_RADIUS;
+                state.player.vx += Math.cos(angle) * state.player.brawler.speed * force * 0.55;
+                state.player.vy += Math.sin(angle) * state.player.brawler.speed * force * 0.55;
+            }
+        }
+
+        if (state.aimJoystick.active) {
+            const dx = state.aimJoystick.x - state.aimJoystick.originX;
+            const dy = state.aimJoystick.y - state.aimJoystick.originY;
+
+            if (Math.hypot(dx, dy) > CONFIG.JOYSTICK_DEAD_ZONE) {
+                state.player.targetAngle = Math.atan2(dy, dx);
+                state.player.facing = dx > 0 ? 1 : -1;
+            }
+        }
+    }
+
+    state.player.update();
+    state.bots.forEach(bot => bot.update());
+    state.bullets.forEach(bullet => bullet.update());
+    state.particles.forEach(p => p.update());
+    state.effects.forEach(e => e.update());
+
+    state.bullets = state.bullets.filter(b => b.lifetime > 0);
+    state.particles = state.particles.filter(p => p.life > 0);
+    state.effects = state.effects.filter(e => e.life > 0);
+
+    state.bullets.forEach(bullet => {
+        const targets = [state.player, ...state.bots];
+        targets.forEach(target => {
+            if (!target || target === bullet.owner || target.health <= 0) return;
+            if (bullet.isThrown) return; // метательные снаряды взрываются по таймеру
+
+            const dist = Math.hypot(bullet.x - target.x, bullet.y - target.y);
+            if (dist < target.radius + bullet.radius) {
+                target.takeDamage(bullet.damage, bullet.owner);
+                bullet.lifetime = 0;
+                createParticles(bullet.x, bullet.y, '#ff0000', 12);
+
+                if (bullet.owner) bullet.owner.chargeSuper(CONFIG.SUPER_CHARGE_PER_HIT);
+                if (target.health <= 0 && bullet.owner === state.player) state.player.kills++;
+            }
+        });
+    });
+
+    if (state.selectedMode === 0 && state.player) {
+        state.gems.forEach(gem => {
+            if (gem.collected) return;
+            const dist = Math.hypot(state.player.x - gem.x, state.player.y - gem.y);
+            if (dist < 35) {
+                gem.collected = true;
+                state.player.gems++;
+                createParticles(gem.x, gem.y, '#00d2ff', 15);
+            }
+        });
+
+        if (state.player.gems >= 10) endGame('player');
+    }
+
+    if (state.selectedMode === 1) {
+        const aliveBots = state.bots.filter(b => b.health > 0).length;
+        if (aliveBots === 0 && state.player.health > 0) endGame('player');
+        else if (state.player.health <= 0) endGame('enemy');
+    }
+
+    if (state.gameTime <= 0) {
+        if (state.selectedMode === 0) endGame(state.player.gems > 5 ? 'player' : 'enemy');
+        else if (state.selectedMode === 2) endGame(state.player.kills > 3 ? 'player' : 'enemy');
+        else endGame(state.player.health > 0 ? 'player' : 'enemy');
+    }
+}
+
+function endGame(winner) {
+    state.phase = 'gameover';
+    state.winner = winner;
+}
+
+function draw() {
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    ctx.save();
+
+    // Тряска камеры
+    if (state.camera.shake > 0) {
+        const sx = (Math.random() - 0.5) * state.camera.shake;
+        const sy = (Math.random() - 0.5) * state.camera.shake;
+        ctx.translate(sx, sy);
+    }
+
+    const map = MAPS[state.selectedMap];
+
+    // Фон
+    const bgGrad = ctx.createRadialGradient(CONFIG.WIDTH/2, CONFIG.HEIGHT/2, 100, CONFIG.WIDTH/2, CONFIG.HEIGHT/2, 900);
+    bgGrad.addColorStop(0, map.bgColor1);
+    bgGrad.addColorStop(1, map.bgColor2);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+    // Сетка/текстура земли
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < CONFIG.WIDTH; x += 60) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, CONFIG.HEIGHT);
+        ctx.stroke();
+    }
+    for (let y = 0; y < CONFIG.HEIGHT; y += 60) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(CONFIG.WIDTH, y);
+        ctx.stroke();
+    }
+
+    // Границы карты
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(10, 10, CONFIG.WIDTH - 20, CONFIG.HEIGHT - 20);
+
+    if (state.phase === 'menu') {
+        drawMenu(ctx);
+    } else if (state.phase === 'playing') {
+        drawGame(ctx);
+        drawJoysticks(ctx);
+        drawSuperButton(ctx);
+    } else if (state.phase === 'gameover') {
+        drawGame(ctx);
+        drawGameOver(ctx);
+    }
+
+    ctx.restore();
+}
+
+function drawMenu(ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, CONFIG.HEIGHT);
+    grad.addColorStop(0, '#1a1a2e');
+    grad.addColorStop(1, '#0f0f1e');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+    // Заголовок с эффектом
+    ctx.save();
+    ctx.shadowColor = '#ff6600';
+    ctx.shadowBlur = 20;
+    ctx.fillStyle = '#ffd700';
+    ctx.font = 'bold 95px Arial';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 10;
+    ctx.strokeText('BRAWL BATTLE', CONFIG.WIDTH / 2, 120);
+    ctx.fillText('BRAWL BATTLE', CONFIG.WIDTH / 2, 120);
+    ctx.restore();
+
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 34px Arial';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 5;
+    ctx.strokeText('ВЫБЕРИ БОЙЦА', CONFIG.WIDTH / 2, 200);
+    ctx.fillText('ВЫБЕРИ БОЙЦА', CONFIG.WIDTH / 2, 200);
+
+    BRAWLERS.forEach((brawler, i) => {
+        const x = 80 + i * 250;
+        const y = 240;
+        const selected = i === state.selectedBrawler;
+
+        // Фон карточки
+        const cardGrad = ctx.createLinearGradient(x, y, x, y + 300);
+        if (selected) {
+            cardGrad.addColorStop(0, 'rgba(255,215,0,0.4)');
+            cardGrad.addColorStop(1, 'rgba(255,140,0,0.3)');
+        } else {
+            cardGrad.addColorStop(0, 'rgba(255,255,255,0.15)');
+            cardGrad.addColorStop(1, 'rgba(255,255,255,0.05)');
+        }
+        ctx.fillStyle = cardGrad;
+        roundRect(ctx, x, y, 220, 300, 15);
+        ctx.fill();
+        ctx.strokeStyle = selected ? '#ffd700' : '#555';
+        ctx.lineWidth = selected ? 5 : 2;
+        roundRect(ctx, x, y, 220, 300, 15);
+        ctx.stroke();
+
+        // Аватар (упрощенный человечек)
+        const cx = x + 110;
+        const cy = y + 80;
+
+        // Тело
+        ctx.fillStyle = brawler.color;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Голова
+        ctx.fillStyle = brawler.skinColor;
+        ctx.beginPath();
+        ctx.arc(cx, cy - 40, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Волосы
+        ctx.fillStyle = brawler.hairColor;
+        ctx.beginPath();
+        ctx.arc(cx, cy - 45, 22, Math.PI, 0);
+        ctx.fill();
+
+        // Глаза
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(cx - 7, cy - 42, 4, 0, Math.PI * 2);
+        ctx.arc(cx + 7, cy - 42, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.arc(cx - 7, cy - 42, 2, 0, Math.PI * 2);
+        ctx.arc(cx + 7, cy - 42, 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Роль
+        const roleText = brawler.role === 'thrower' ? '🎯' :
+                        brawler.role === 'tank' ? '🛡️' :
+                        brawler.role === 'sniper' ? '🎯' : '⚔️';
+        ctx.font = 'bold 22px Arial';
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 3;
+        ctx.strokeText(roleText + ' ' + brawler.name, cx, y + 155);
+        ctx.fillText(roleText + ' ' + brawler.name, cx, y + 155);
+
+        ctx.font = '18px Arial';
+        ctx.strokeText(brawler.description, cx, y + 185);
+        ctx.fillText(brawler.description, cx, y + 185);
+
+        // Характеристики
+        ctx.font = '15px Arial';
+        ctx.fillStyle = '#00ff00';
+        ctx.strokeText('❤️ HP: ' + brawler.health, cx, y + 220);
+        ctx.fillText('❤️ HP: ' + brawler.health, cx, y + 220);
+        ctx.fillStyle = '#ff6600';
+        ctx.strokeText('💥 Урон: ' + brawler.damage, cx, y + 245);
+        ctx.fillText('💥 Урон: ' + brawler.damage, cx, y + 245);
+        ctx.fillStyle = '#00d2ff';
+        ctx.strokeText('⚡ Скор: ' + brawler.speed.toFixed(1), cx, y + 270);
+        ctx.fillText('⚡ Скор: ' + brawler.speed.toFixed(1), cx, y + 270);
+    });
+
+    // Режимы
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 32px Arial';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 5;
+    ctx.strokeText('ВЫБЕРИ РЕЖИМ', CONFIG.WIDTH / 2, 560);
+    ctx.fillText('ВЫБЕРИ РЕЖИМ', CONFIG.WIDTH / 2, 560);
+
+    MODES.forEach((mode, i) => {
+        const x = 100 + i * 480;
+        const y = 580;
+        const selected = i === state.selectedMode;
+
+        ctx.fillStyle = selected ? mode.color : 'rgba(255,255,255,0.15)';
+        roundRect(ctx, x, y, 440, 90, 12);
+        ctx.fill();
+        ctx.strokeStyle = selected ? '#fff' : '#555';
+        ctx.lineWidth = selected ? 4 : 2;
+        roundRect(ctx, x, y, 440, 90, 12);
+        ctx.stroke();
+
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 24px Arial';
+        ctx.strokeText(mode.icon + ' ' + mode.name, x + 220, y + 58);
+        ctx.fillText(mode.icon + ' ' + mode.name, x + 220, y + 58);
+    });
+
+    // Карты
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 32px Arial';
+    ctx.strokeText('ВЫБЕРИ КАРТУ', CONFIG.WIDTH / 2, 685);
+    ctx.fillText('ВЫБЕРИ КАРТУ', CONFIG.WIDTH / 2, 685);
+
+    MAPS.forEach((map, i) => {
+        const x = 100 + i * 370;
+        const y = 700;
+        const selected = i === state.selectedMap;
+
+        ctx.fillStyle = selected ? map.bgColor1 : 'rgba(255,255,255,0.15)';
+        roundRect(ctx, x, y, 340, 80, 10);
+        ctx.fill();
+        ctx.strokeStyle = selected ? '#fff' : '#555';
+        ctx.lineWidth = selected ? 4 : 2;
+        roundRect(ctx, x, y, 340, 80, 10);
+        ctx.stroke();
+
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 22px Arial';
+        ctx.strokeText(map.name, x + 170, y + 50);
+        ctx.fillText(map.name, x + 170, y + 50);
+    });
+
+    // Кнопка играть
+    ctx.save();
+    ctx.shadowColor = '#00ff00';
+    ctx.shadowBlur = 20;
+    ctx.fillStyle = '#00ff00';
+    roundRect(ctx, 650, 800, 300, 70, 15);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 5;
+    roundRect(ctx, 650, 800, 300, 70, 15);
+    ctx.stroke();
+    ctx.fillStyle = '#000';
+    ctx.font = 'bold 34px Arial';
+    ctx.fillText('ИГРАТЬ', 800, 850);
+}
+
+function drawGame(ctx) {
+    // Объекты карты (задний план)
+    state.mapObjects.filter(o => !o.solid).forEach(obj => obj.draw(ctx));
+    state.obstacles.forEach(obs => obs.draw(ctx));
+    state.mapObjects.filter(o => o.solid).forEach(obj => obj.draw(ctx));
+
+    // Кристаллы
+    if (state.selectedMode === 0) {
+        state.gems.forEach(gem => {
+            if (gem.collected) return;
+            ctx.save();
+            ctx.translate(gem.x, gem.y);
+            ctx.rotate(state.animTime * 2);
+
+            ctx.fillStyle = '#00d2ff';
+            ctx.beginPath();
+            ctx.moveTo(0, -22);
+            ctx.lineTo(16, 0);
+            ctx.lineTo(0, 22);
+            ctx.lineTo(-16, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(255,255,255,0.7)';
+            ctx.beginPath();
+            ctx.moveTo(-4, -12);
+            ctx.lineTo(4, -12);
+            ctx.lineTo(0, -2);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.restore();
+        });
+    }
+
+    state.effects.forEach(e => e.draw(ctx));
+    state.particles.forEach(p => p.draw(ctx));
+    state.bullets.forEach(bullet => bullet.draw(ctx));
+    state.bots.forEach(bot => bot.draw(ctx));
+    if (state.player) state.player.draw(ctx);
+
+    drawHUD(ctx);
+}
+
+function drawJoysticks(ctx) {
+    // Джойстик движения
+    if (state.moveJoystick.active) {
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(state.moveJoystick.originX, state.moveJoystick.originY, CONFIG.JOYSTICK_RADIUS, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#00ff00';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.7;
+        ctx.fillStyle = '#00ff00';
+        ctx.beginPath();
+        ctx.arc(state.moveJoystick.x, state.moveJoystick.y, 38, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Стрелки
+        ctx.globalAlpha = 0.5;
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 3;
+        for (let i = 0; i < 4; i++) {
+            const angle = (i / 4) * Math.PI * 2;
+            const x1 = state.moveJoystick.originX + Math.cos(angle) * 40;
+            const y1 = state.moveJoystick.originY + Math.sin(angle) * 40;
+            const x2 = state.moveJoystick.originX + Math.cos(angle) * 60;
+            const y2 = state.moveJoystick.originY + Math.sin(angle) * 60;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+    } else {
+        // Подсказка
+        ctx.globalAlpha = 0.2;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(200, CONFIG.HEIGHT - 200, CONFIG.JOYSTICK_RADIUS, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.font = 'bold 16px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('ДВИЖ', 200, CONFIG.HEIGHT - 195);
+        ctx.globalAlpha = 1;
+    }
+
+    // Джойстик прицеливания
+    if (state.aimJoystick.active) {
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(state.aimJoystick.originX, state.aimJoystick.originY, CONFIG.JOYSTICK_RADIUS, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ff4444';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.7;
+        ctx.fillStyle = '#ff4444';
+        ctx.beginPath();
+        ctx.arc(state.aimJoystick.x, state.aimJoystick.y, 38, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Прицел
+        ctx.globalAlpha = 0.6;
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(state.aimJoystick.x, state.aimJoystick.y, 15, 0, Math.PI * 2);
+        ctx.moveTo(state.aimJoystick.x - 20, state.aimJoystick.y);
+        ctx.lineTo(state.aimJoystick.x + 20, state.aimJoystick.y);
+        ctx.moveTo(state.aimJoystick.x, state.aimJoystick.y - 20);
+        ctx.lineTo(state.aimJoystick.x, state.aimJoystick.y + 20);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+    } else {
+        ctx.globalAlpha = 0.2;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(CONFIG.WIDTH - 200, CONFIG.HEIGHT - 200, CONFIG.JOYSTICK_RADIUS, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.font = 'bold 16px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('ПРИЦЕЛ', CONFIG.WIDTH - 200, CONFIG.HEIGHT - 195);
+        ctx.globalAlpha = 1;
+    }
+}
+
+function drawSuperButton(ctx) {
+    if (!state.player) return;
+
+    const btn = state.superButton;
+    const ready = state.player.superReady;
+    const charge = state.player.superCharge;
+
+    // Круглая кнопка
+    ctx.save();
+    const grad = ctx.createRadialGradient(btn.x - 10, btn.y - 10, 5, btn.x, btn.y, CONFIG.SUPER_BUTTON_RADIUS);
+    if (ready) {
+        grad.addColorStop(0, '#ffeb3b');
+        grad.addColorStop(1, '#ff6600');
+    } else {
+        grad.addColorStop(0, '#666');
+        grad.addColorStop(1, '#333');
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(btn.x, btn.y, CONFIG.SUPER_BUTTON_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Кольцо зарядки
+    if (!ready && charge > 0) {
+        ctx.strokeStyle = '#ff9800';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(btn.x, btn.y, CONFIG.SUPER_BUTTON_RADIUS - 3, -Math.PI/2, -Math.PI/2 + (charge / 100) * Math.PI * 2);
+        ctx.stroke();
+    }
+
+    // Иконка молнии
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 28px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('⚡', btn.x, btn.y + 10);
+
+    ctx.restore();
+
+    // Пульсация когда готов
+    if (ready) {
+        ctx.strokeStyle = '#ffeb3b';
+        ctx.lineWidth = 3;
+        ctx.globalAlpha = 0.5 + Math.sin(Date.now() / 150) * 0.3;
+        ctx.beginPath();
+        ctx.arc(btn.x, btn.y, CONFIG.SUPER_BUTTON_RADIUS + 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+    }
+}
+
+function drawHUD(ctx) {
+    // Таймер
+    ctx.fillStyle = 'rgba(0,0,0,0.85)';
+    roundRect(ctx, CONFIG.WIDTH / 2 - 110, 10, 220, 65, 12);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 3;
+    roundRect(ctx, CONFIG.WIDTH / 2 - 110, 10, 220, 65, 12);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 36px Arial';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 4;
+    const timeText = Math.ceil(state.gameTime) + 's';
+    ctx.strokeText(timeText, CONFIG.WIDTH / 2, 55);
+    ctx.fillText(timeText, CONFIG.WIDTH / 2, 55);
+
+    // Статистика
+    if (state.selectedMode === 0 && state.player) {
+        ctx.fillStyle = 'rgba(0,0,0,0.85)';
+        roundRect(ctx, 10, 10, 280, 65, 12);
+        ctx.fill();
+        ctx.strokeStyle = '#00d2ff';
+        ctx.lineWidth = 3;
+        roundRect(ctx, 10, 10, 280, 65, 12);
+        ctx.stroke();
+
+        ctx.fillStyle = '#00d2ff';
+        ctx.font = 'bold 30px Arial';
+        ctx.textAlign = 'left';
+        ctx.strokeText('💎 ' + state.player.gems + '/10', 25, 52);
+        ctx.fillText('💎 ' + state.player.gems + '/10', 25, 52);
+    }
+
+    if (state.selectedMode === 2 && state.player) {
+        ctx.fillStyle = 'rgba(0,0,0,0.85)';
+        roundRect(ctx, 10, 10, 300, 65, 12);
+        ctx.fill();
+        ctx.strokeStyle = '#ffa502';
+        ctx.lineWidth = 3;
+        roundRect(ctx, 10, 10, 300, 65, 12);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffa502';
+        ctx.font = 'bold 28px Arial';
+        ctx.textAlign = 'left';
+        ctx.strokeText('⭐ Убийств: ' + state.player.kills, 25, 52);
+        ctx.fillText('⭐ Убийств: ' + state.player.kills, 25, 52);
+    }
+
+    // Инфо о карте и режиме
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    roundRect(ctx, CONFIG.WIDTH - 350, 10, 340, 40, 8);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 18px Arial';
+    ctx.textAlign = 'right';
+    ctx.fillText(MAPS[state.selectedMap].name + ' | ' + MODES[state.selectedMode].name, CONFIG.WIDTH - 20, 38);
+}
+
+function drawGameOver(ctx) {
+    ctx.fillStyle = 'rgba(0,0,0,0.88)';
+    ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+    ctx.save();
+    ctx.shadowColor = state.winner === 'player' ? '#00ff00' : '#ff0000';
+    ctx.shadowBlur = 30;
+    ctx.fillStyle = state.winner === 'player' ? '#00ff00' : '#ff0000';
+    ctx.font = 'bold 100px Arial';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 10;
+    const winText = state.winner === 'player' ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ';
+    ctx.strokeText(winText, CONFIG.WIDTH / 2, 200);
+    ctx.fillText(winText, CONFIG.WIDTH / 2, 200);
+    ctx.restore();
+
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 44px Arial';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 5;
+    if (state.selectedMode === 0 && state.player) {
+        ctx.strokeText('💎 Кристаллов: ' + state.player.gems, CONFIG.WIDTH / 2, 290);
+        ctx.fillText('💎 Кристаллов: ' + state.player.gems, CONFIG.WIDTH / 2, 290);
+    } else if (state.selectedMode === 2 && state.player) {
+        ctx.strokeText('⭐ Убийств: ' + state.player.kills, CONFIG.WIDTH / 2, 290);
+        ctx.fillText('⭐ Убийств: ' + state.player.kills, CONFIG.WIDTH / 2, 290);
+    }
+
+    if (state.player) {
+        ctx.font = 'bold 28px Arial';
+        ctx.strokeText('Боец: ' + state.player.brawler.name, CONFIG.WIDTH / 2, 340);
+        ctx.fillText('Боец: ' + state.player.brawler.name, CONFIG.WIDTH / 2, 340);
+    }
+
+    ctx.save();
+    ctx.shadowColor = '#00ff00';
+    ctx.shadowBlur = 15;
+    ctx.fillStyle = '#00ff00';
+    roundRect(ctx, 650, 400, 300, 90, 15);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 5;
+    roundRect(ctx, 650, 400, 300, 90, 15);
+    ctx.stroke();
+    ctx.fillStyle = '#000';
+    ctx.font = 'bold 34px Arial';
+    ctx.fillText('В МЕНЮ', 800, 460);
+}
+
+function gameLoop() {
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+init();
+</script>
+</body>
+</html>
